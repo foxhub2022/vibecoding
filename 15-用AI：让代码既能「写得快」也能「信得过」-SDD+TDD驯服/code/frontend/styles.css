@@ -1,0 +1,223 @@
+:root {
+  color-scheme: light;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  line-height: 1.5;
+  color: #172033;
+  background: #f5f7fb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #ffffff;
+  background: #315efb;
+  cursor: pointer;
+}
+
+button.secondary {
+  color: #315efb;
+  background: #e9efff;
+}
+
+button.danger {
+  background: #d92d20;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input,
+select {
+  width: 100%;
+  border: 1px solid #d9e1f2;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #ffffff;
+}
+
+.app {
+  width: min(1120px, calc(100% - 32px));
+  margin: 32px auto;
+}
+
+.hero,
+.card {
+  border: 1px solid #e5eaf5;
+  border-radius: 20px;
+  padding: 24px;
+  background: #ffffff;
+  box-shadow: 0 10px 30px rgba(31, 45, 78, 0.08);
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.hero h1,
+.card h2,
+.card h3 {
+  margin: 0 0 8px;
+}
+
+.hero p {
+  margin: 0;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  color: #667085;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.message {
+  min-height: 24px;
+  margin: 12px 0;
+  color: #b42318;
+}
+
+.message.success {
+  color: #027a48;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+
+.form.inline {
+  grid-template-columns: minmax(180px, 320px) auto;
+}
+
+.list,
+.todos {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li,
+.todoItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #eef2f8;
+  border-radius: 14px;
+  padding: 12px;
+  background: #fbfcff;
+}
+
+.teamButton {
+  width: 100%;
+  color: #172033;
+  text-align: left;
+  background: transparent;
+}
+
+.teamButton.active {
+  color: #ffffff;
+  background: #315efb;
+}
+
+.detail {
+  margin-top: 16px;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 24px;
+  margin-top: 12px;
+}
+
+.hidden {
+  display: none;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.filters button {
+  color: #315efb;
+  background: #e9efff;
+}
+
+.filters button.active {
+  color: #ffffff;
+  background: #315efb;
+}
+
+.todoTitle {
+  flex: 1;
+}
+
+.todoTitle.done {
+  color: #667085;
+  text-decoration: line-through;
+}
+
+.todoActions {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 800px) {
+  .hero,
+  .grid,
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .hero {
+    align-items: stretch;
+  }
+
+  .form,
+  .form.inline {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,14 @@
+---
+description: code 目录 SDD+TDD 工作流：先 Spec 探讨，再实现；产出必须积累测试
+alwaysApply: true
+---
+
+# code 目录 · 基础行为规范
+
+完整规范统一维护在 `code/spec/agent_rules.md`，当前后端 Spec 位于 `code/spec/todo_api_spec.md`。
+
+## 必须遵守
+
+- 未确认 Spec 前不写实现。
+- 所有行为变更都要从 `code/spec/` 的 Spec 派生测试。
+- 测试用例只增不减；禁止为通过检查而删除或注释失败测试。

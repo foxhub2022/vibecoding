@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Team Todo Demo</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Team Todo Demo</p>
+          <h1>团队待办管理</h1>
+          <p>维护用户、团队、成员关系，并在团队维度管理待办。</p>
+        </div>
+        <button id="refreshButton" type="button">刷新</button>
+      </header>
+
+      <p id="message" class="message" role="status"></p>
+
+      <section class="grid">
+        <article class="card">
+          <h2>用户</h2>
+          <form id="userForm" class="form">
+            <input id="usernameInput" name="username" maxlength="30" required placeholder="用户名，1-30 字" />
+            <button type="submit">创建用户</button>
+          </form>
+          <ul id="usersList" class="list"></ul>
+        </article>
+
+        <article class="card">
+          <h2>团队</h2>
+          <form id="teamForm" class="form">
+            <input id="teamNameInput" name="name" maxlength="50" required placeholder="团队名，1-50 字" />
+            <button type="submit">创建团队</button>
+          </form>
+          <ul id="teamsList" class="list"></ul>
+        </article>
+      </section>
+
+      <section class="card detail">
+        <div class="sectionTitle">
+          <div>
+            <p class="eyebrow">Current Team</p>
+            <h2 id="currentTeamTitle">请选择团队</h2>
+          </div>
+        </div>
+
+        <div id="teamWorkspace" class="workspace hidden">
+          <section>
+            <h3>团队成员</h3>
+            <form id="memberForm" class="form inline">
+              <select id="memberUserSelect" required></select>
+              <button type="submit">添加成员</button>
+            </form>
+            <ul id="membersList" class="list"></ul>
+          </section>
+
+          <section>
+            <h3>团队待办</h3>
+            <form id="todoForm" class="form">
+              <input id="todoTitleInput" name="title" maxlength="100" required placeholder="待办标题，1-100 字" />
+              <button type="submit">新增待办</button>
+            </form>
+            <div class="filters" role="group" aria-label="待办筛选">
+              <button type="button" data-status="all" class="active">全部</button>
+              <button type="button" data-status="active">未完成</button>
+              <button type="button" data-status="done">已完成</button>
+            </div>
+            <ul id="todosList" class="todos"></ul>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
