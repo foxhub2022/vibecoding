@@ -40,3 +40,25 @@ def test_tax_exempt_categories_unused_in_checkout_现状_G06(god_isolated):
     user = {"id": "u", "loyalty_points": 0}
     o = s.checkout(items, user, dry_run=True)
     assert abs(o["breakdown"]["tax"] - 8.0) < 0.01
+
+
+def test_freeship_coupon_zero_shipping_现状(god_isolated):
+    """FREESHIP 现状：force_freeship 生效，sub=50 未达免运门槛仍 shipping=0。"""
+    items = [{"sku": "X", "price": 50, "qty": 1, "cat": "digital", "weight": 1.0}]
+    user = {"id": "u", "loyalty_points": 0}
+    o = god_isolated.OrderSystem(region="cn").checkout(items, user, coupon="FREESHIP", dry_run=True)
+    assert o["breakdown"]["after_coupon"] == 50.0
+    assert o["breakdown"]["shipping"] == 0.0
+    assert o["total"] == 50.0
+
+
+def test_bogo_cheapest_by_discounted_unit_现状_G11(god_isolated):
+    """G-11 现状：BOGO 按折后单价选最便宜一件，B2(20) 而非 B1(28.5/件)。"""
+    items = [
+        {"sku": "B1", "price": 30, "qty": 2, "cat": "book", "weight": 0.4},
+        {"sku": "B2", "price": 20, "qty": 1, "cat": "book", "weight": 0.4},
+    ]
+    user = {"id": "u", "loyalty_points": 0}
+    o = god_isolated.OrderSystem(region="cn").checkout(items, user, coupon="BOGO", dry_run=True)
+    assert o["breakdown"]["subtotal_after_cat"] == 77.0
+    assert o["breakdown"]["after_coupon"] == 57.0  # 77 - 20

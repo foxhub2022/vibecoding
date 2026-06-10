@@ -496,6 +496,38 @@ class OrderSystem:
         rate = VIP_TIERS.get(lv, VIP_TIERS[5] if lv > 5 else 1.0)
         return t * rate
 
+    def _resolve_coupon(self, coupon):
+        if coupon is None:
+            return None
+        if isinstance(coupon, str):
+            return COUPON_CATALOG.get(coupon)
+        return coupon
+
+    def _apply_coupon_in_checkout(self, t, user, coupon, line_items):
+        """checkout 主链路优惠券（fixed / percent / firstorder / freeship / bogo）。"""
+        coup = self._resolve_coupon(coupon)
+        if not coup:
+            return t
+        ct = coup.get("type")
+        if ct == "fixed":
+            if t >= coup.get("threshold", 0):
+                t = t - coup["amount"]
+        elif ct == "percent":
+            if t > coup.get("threshold", 0):
+                t = t * (1 - coup["rate"])
+        elif ct == "firstorder":
+            if user.get("new"):
+                t = t * (1 - coup["rate"])
+        elif ct == "freeship":
+            self._tmp["force_freeship"] = True
+        elif ct == "bogo":
+            cat = coup.get("cat")
+            cands = [li for li in line_items if li["cat"] == cat]
+            if cands:
+                cheapest = min(cands, key=lambda x: x["line"] / max(x["qty"], 1))
+                t = t - (cheapest["line"] / max(cheapest["qty"], 1))
+        return t
+
     def estimate_shipping(self, items, subtotal):
         """运费预估（quote 用）。免运费按传入的 subtotal 判断。"""
         cfg = SHIPPING_TABLE.get(self.region, SHIPPING_TABLE["cn"])
@@ -627,28 +659,7 @@ class OrderSystem:
         bd["after_vip"] = t
 
         # ---------------- 3. 优惠券 ----------------
-        coup = coupon
-        if isinstance(coupon, str):
-            coup = COUPON_CATALOG.get(coupon)
-        if coup:
-            ct = coup.get("type")
-            if ct == "fixed":
-                if t >= coup.get("threshold", 0):
-                    t = t - coup["amount"]
-            elif ct == "percent":
-                if t > coup.get("threshold", 0):
-                    t = t * (1 - coup["rate"])
-            elif ct == "firstorder":
-                if user.get("new"):
-                    t = t * (1 - coup["rate"])
-            elif ct == "freeship":
-                self._tmp["force_freeship"] = True
-            elif ct == "bogo":
-                cat = coup.get("cat")
-                cands = [li for li in line_items if li["cat"] == cat]
-                if cands:
-                    cheapest = min(cands, key=lambda x: x["line"] / max(x["qty"], 1))
-                    t = t - (cheapest["line"] / max(cheapest["qty"], 1))
+        t = self._apply_coupon_in_checkout(t, user, coupon, line_items)
         bd["after_coupon"] = t
 
         # ---------------- 4. 负数兜底 ----------------
