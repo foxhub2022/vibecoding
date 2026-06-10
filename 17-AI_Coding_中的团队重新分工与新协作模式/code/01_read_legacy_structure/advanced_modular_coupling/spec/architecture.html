@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>order_engine Architecture Diagram</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'JetBrains Mono', monospace;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+    .container { max-width: 1300px; margin: 0 auto; }
+    .header { margin-bottom: 1.5rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.4rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #22d3ee; border-radius: 50%; animation: pulse 2s infinite; flex-shrink: 0; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: #94a3b8; font-size: 0.8rem; margin-left: 1.6rem; }
+    .diagram-container {
+      background: rgba(15,23,42,0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1rem;
+      overflow-x: auto;
+    }
+    svg { width: 100%; min-width: 1100px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .card { background: rgba(15,23,42,0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.1rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.cyan    { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet  { background: #a78bfa; }
+    .card-dot.rose    { background: #fb7185; }
+    .card-dot.orange  { background: #fb923c; }
+    .card h3 { font-size: 0.82rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.72rem; }
+    .card li { margin-bottom: 0.3rem; }
+    .footer { text-align: center; margin-top: 1.2rem; color: #475569; font-size: 0.72rem; }
+    .toolbar { display: flex; gap: 0.5rem; margin-left: auto; flex-shrink: 0; align-items: center; }
+    .toolbar-toggle { background: transparent; border: none; color: #475569; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0.25rem 0.5rem; border-radius: 0.375rem; transition: color 0.2s, background 0.2s; }
+    .toolbar-toggle:hover { color: #94a3b8; background: rgba(30,41,59,0.5); }
+    .toolbar-actions { display: none; gap: 0.5rem; }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button { background: rgba(30,41,59,0.8); border: 1px solid #334155; color: #94a3b8; padding: 0.35rem 0.7rem; border-radius: 0.35rem; font-family: inherit; font-size: 0.72rem; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+    .toolbar-actions button:hover { background: rgba(51,65,85,0.8); color: white; border-color: #475569; }
+    @media print { body { background: #020617; padding: 1rem; } .toolbar { display: none !important; } }
+  </style>
+</head>
+<body>
+<div class="container" id="report-container">
+  <div class="header">
+    <div class="header-row">
+      <div class="pulse-dot"></div>
+      <h1>order_engine · Module Architecture</h1>
+      <div class="toolbar" id="toolbar">
+        <div class="toolbar-actions">
+          <button onclick="copyAsImage(this)">📋 Copy</button>
+          <button onclick="downloadPNG(this)">🖼️ PNG</button>
+          <button onclick="downloadPDF(this)">📄 PDF</button>
+        </div>
+        <button class="toolbar-toggle" onclick="document.getElementById('toolbar').classList.toggle('expanded')">⋯</button>
+      </div>
+    </div>
+    <p class="subtitle">advanced_modular_coupling · v2.4.1 · 结算引擎模块依赖与数据流 · ⚠ 标红 = 重构前必须先锁住的可疑行为</p>
+  </div>
+
+  <div class="diagram-container">
+    <!--
+      Layout (5 rows, viewBox 1200 × 760):
+        Row 1  y=30..145   : Public API / Caller + engine.py  (cyan boundary)
+        Row 2  y=165..275  : 计价管线 5 modules left→right   (emerald boundary)
+        Row 3  y=295..380  : Shared state: context.CTX + config.py  (orange dashes)
+        Row 4  y=400..530  : 副作用层: inventory / loyalty / notify / store  (orange boundary)
+        Row 5  y=550..680  : 基础设施层: db.py → order_engine.db  (violet boundary)
+        Legend y=700..720  : outside all boundaries
+    -->
+    <svg viewBox="0 0 1200 730" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+        </pattern>
+        <marker id="arr" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0, 9 3, 0 6" fill="#64748b"/>
+        </marker>
+        <marker id="arr-rose" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0, 9 3, 0 6" fill="#fb7185"/>
+        </marker>
+        <marker id="arr-amber" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0, 9 3, 0 6" fill="#fbbf24"/>
+        </marker>
+        <marker id="arr-violet" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0, 9 3, 0 6" fill="#a78bfa"/>
+        </marker>
+        <marker id="arr-orange" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0, 9 3, 0 6" fill="#fb923c"/>
+        </marker>
+      </defs>
+
+      <!-- Background -->
+      <rect width="1200" height="730" fill="#020617"/>
+      <rect width="1200" height="730" fill="url(#grid)"/>
+
+      <!-- =====================================================
+           ARROWS — painted before all boxes
+           ===================================================== -->
+
+      <!-- Caller → engine -->
+      <line x1="120" y1="87" x2="178" y2="87" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- engine → pricing (Row1 → Row2) -->
+      <line x1="295" y1="145" x2="175" y2="165" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+      <!-- engine → discounts -->
+      <line x1="330" y1="145" x2="365" y2="165" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+      <!-- engine → coupons -->
+      <line x1="370" y1="145" x2="555" y2="165" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+      <!-- engine → taxship -->
+      <line x1="410" y1="145" x2="745" y2="165" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+      <!-- engine → risk -->
+      <line x1="440" y1="145" x2="935" y2="165" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+
+      <!-- engine dashed → inventory (Row1 → Row4) -->
+      <line x1="220" y1="145" x2="95" y2="400" stroke="#64748b" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+      <!-- engine dashed → loyalty -->
+      <line x1="250" y1="145" x2="315" y2="400" stroke="#64748b" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+      <!-- engine dashed → store.save/emit -->
+      <line x1="460" y1="145" x2="830" y2="400" stroke="#64748b" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+      <!-- engine dashed → notify -->
+      <line x1="430" y1="145" x2="625" y2="400" stroke="#64748b" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+
+      <!-- Pipeline reads context.CTX (Row2 → Row3) amber dashes -->
+      <line x1="220" y1="275" x2="190" y2="295" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="415" y1="275" x2="250" y2="295" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="605" y1="275" x2="310" y2="330" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="795" y1="275" x2="350" y2="330" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="985" y1="275" x2="400" y2="330" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+
+      <!-- Pipeline reads config (Row2 → Row3) amber dashes -->
+      <line x1="415" y1="275" x2="650" y2="295" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="605" y1="275" x2="710" y2="295" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="795" y1="275" x2="770" y2="295" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="985" y1="275" x2="830" y2="295" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+
+      <!-- coupons import-time side-effect → config.register_promo -->
+      <line x1="655" y1="165" x2="730" y2="295" stroke="#fb7185" stroke-width="1.3" stroke-dasharray="5,3" marker-end="url(#arr-rose)"/>
+
+      <!-- pricing → discounts (horizontal in pipeline) -->
+      <line x1="265" y1="220" x2="360" y2="220" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+      <!-- discounts → coupons -->
+      <line x1="455" y1="220" x2="550" y2="220" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+      <!-- coupons → taxship -->
+      <line x1="645" y1="220" x2="740" y2="220" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+      <!-- taxship → risk -->
+      <line x1="835" y1="220" x2="930" y2="220" stroke="#64748b" stroke-width="1.3" marker-end="url(#arr)"/>
+
+      <!-- Side-effect modules → store (Row4) -->
+      <line x1="180" y1="465" x2="820" y2="465" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr)"/>
+      <line x1="395" y1="465" x2="822" y2="465" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr)"/>
+      <line x1="610" y1="465" x2="824" y2="463" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr)"/>
+
+      <!-- Side-effect → config/context (Row4 → Row3) -->
+      <line x1="95" y1="400" x2="220" y2="380" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="315" y1="400" x2="270" y2="380" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+
+      <!-- inventory / store → db (Row4 → Row5) -->
+      <line x1="115" y1="530" x2="230" y2="570" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr-violet)"/>
+      <line x1="910" y1="530" x2="430" y2="570" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr-violet)"/>
+
+      <!-- db → SQLite file -->
+      <line x1="330" y1="640" x2="530" y2="660" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr-violet)"/>
+
+      <!-- loyalty.burn → user dict (side note arrow right side) -->
+      <line x1="455" y1="430" x2="490" y2="395" stroke="#fb7185" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-rose)"/>
+
+      <!-- =====================================================
+           BOUNDARY BOXES
+           ===================================================== -->
+
+      <!-- Row 1: Public API -->
+      <rect x="10" y="28" width="1180" height="125" rx="10" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="8,4" opacity="0.5"/>
+      <text x="25" y="44" fill="#22d3ee" font-size="9" font-weight="600" font-family="JetBrains Mono,monospace">① Public API Layer  —  order_engine/__init__.py  __all__ = [checkout, quote, reset_all, config, store, inventory, context]</text>
+
+      <!-- Row 2: 计价管线 -->
+      <rect x="10" y="160" width="1180" height="123" rx="10" fill="none" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4" opacity="0.45"/>
+      <text x="25" y="176" fill="#34d399" font-size="9" font-weight="600" font-family="JetBrains Mono,monospace">② 计价管线  —  checkout() 顺序调用：compute_subtotal → apply_vip → apply_coupon → apply_tax → apply_shipping → score</text>
+
+      <!-- Row 3: Shared state — between rows, no hard boundary, just labels -->
+      <!-- (using the two floating boxes directly) -->
+
+      <!-- Row 4: 副作用层 -->
+      <rect x="10" y="395" width="1180" height="143" rx="10" fill="none" stroke="#fb923c" stroke-width="1" stroke-dasharray="6,4" opacity="0.45"/>
+      <text x="25" y="411" fill="#fb923c" font-size="9" font-weight="600" font-family="JetBrains Mono,monospace">④ 副作用层  —  库存预留 / 积分发放与抵扣 / 通知 / 持久化 &amp; 事件</text>
+
+      <!-- Row 5: 基础设施层 -->
+      <rect x="10" y="548" width="1180" height="138" rx="10" fill="none" stroke="#a78bfa" stroke-width="1" stroke-dasharray="6,4" opacity="0.45"/>
+      <text x="25" y="564" fill="#a78bfa" font-size="9" font-weight="600" font-family="JetBrains Mono,monospace">⑤ 基础设施层  —  SQLite 连接单例 + 六张表</text>
+
+      <!-- =====================================================
+           ROW 1: Public API layer
+           ===================================================== -->
+
+      <!-- Caller -->
+      <rect x="18" y="55" width="100" height="62" rx="6" fill="#0f172a"/>
+      <rect x="18" y="55" width="100" height="62" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+      <text x="68" y="76" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">Caller</text>
+      <text x="68" y="90" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">runner.py</text>
+      <text x="68" y="103" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">外部调用方</text>
+
+      <!-- engine.py (large central box) -->
+      <rect x="178" y="48" width="320" height="105" rx="6" fill="#0f172a"/>
+      <rect x="178" y="48" width="320" height="105" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="2"/>
+      <text x="338" y="69" fill="white" font-size="11" font-weight="700" text-anchor="middle" font-family="JetBrains Mono,monospace">engine.py  —  结算编排</text>
+      <text x="338" y="84" fill="#34d399" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">checkout(items, user, coupon, region, use_points, dry_run)</text>
+      <text x="338" y="97" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">quote(items, user, coupon, region)   reset_all()</text>
+      <text x="338" y="110" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-01: global REGION 线程不安全   ⚠ B-02: CTX 线程不安全</text>
+      <text x="338" y="123" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">dry_run=True → 跳过库存/持久化/通知（但 emit rejected 不跳，见 B-04）</text>
+      <text x="338" y="136" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">use_points → loyalty.burn() 不受 dry_run 保护（见 B-03）</text>
+
+      <!-- store ref -->
+      <rect x="528" y="55" width="165" height="62" rx="6" fill="#0f172a"/>
+      <rect x="528" y="55" width="165" height="62" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="611" y="74" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">store  (公开引用)</text>
+      <text x="611" y="87" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">all_orders()  get(id)</text>
+      <text x="611" y="100" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">events()  audit_log()</text>
+
+      <!-- inventory ref -->
+      <rect x="715" y="55" width="165" height="62" rx="6" fill="#0f172a"/>
+      <rect x="715" y="55" width="165" height="62" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="798" y="74" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">inventory  (公开引用)</text>
+      <text x="798" y="87" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">all_stock()  reconcile()</text>
+      <text x="798" y="100" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">release(order_id)</text>
+
+      <!-- config ref -->
+      <rect x="902" y="55" width="175" height="62" rx="6" fill="#0f172a"/>
+      <rect x="902" y="55" width="175" height="62" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="990" y="74" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">config  (公开引用)</text>
+      <text x="990" y="87" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">FLAGS  COUPONS  RISK</text>
+      <text x="990" y="100" fill="#fbbf24" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">set_flag()  register_promo_pack()</text>
+
+      <!-- =====================================================
+           ROW 2: 计价管线
+           ===================================================== -->
+
+      <!-- pricing.py -->
+      <rect x="75" y="188" width="190" height="82" rx="6" fill="#0f172a"/>
+      <rect x="75" y="188" width="190" height="82" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="170" y="207" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">pricing.py</text>
+      <text x="170" y="220" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">compute_subtotal(items)</text>
+      <text x="170" y="233" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ CTX: subtotal, line_items</text>
+      <text x="170" y="246" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">eu region → round(p, 2)</text>
+      <text x="170" y="259" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-07: import engine 循环依赖</text>
+
+      <!-- discounts.py -->
+      <rect x="360" y="188" width="190" height="82" rx="6" fill="#0f172a"/>
+      <rect x="360" y="188" width="190" height="82" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="455" y="207" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">discounts.py</text>
+      <text x="455" y="220" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">category_discount(item)</text>
+      <text x="455" y="233" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">apply_vip()  VIP_RATES[lv]</text>
+      <text x="455" y="246" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ CTX: total, after_vip</text>
+      <text x="455" y="259" fill="#fbbf24" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">book: qty≥5→0.8, qty≥2→0.95</text>
+
+      <!-- coupons.py -->
+      <rect x="550" y="188" width="190" height="82" rx="6" fill="#0f172a"/>
+      <rect x="550" y="188" width="190" height="82" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="645" y="207" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">coupons.py</text>
+      <text x="645" y="220" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">apply_coupon(coupon)</text>
+      <text x="645" y="233" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">fixed / percent / freeship</text>
+      <text x="645" y="246" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-08: fixed≥ vs percent&gt;</text>
+      <text x="645" y="259" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ import时 register_promo_pack()</text>
+
+      <!-- taxship.py -->
+      <rect x="740" y="188" width="190" height="82" rx="6" fill="#0f172a"/>
+      <rect x="740" y="188" width="190" height="82" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="835" y="207" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">taxship.py</text>
+      <text x="835" y="220" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">apply_tax()  apply_shipping()</text>
+      <text x="835" y="233" fill="#fbbf24" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">免运判断用 subtotal（非 total）</text>
+      <text x="835" y="246" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ CTX: tax, shipping, total</text>
+      <text x="835" y="259" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">eu region → round(total, 2)</text>
+
+      <!-- risk.py -->
+      <rect x="930" y="188" width="190" height="82" rx="6" fill="#0f172a"/>
+      <rect x="930" y="188" width="190" height="82" rx="6" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
+      <text x="1025" y="207" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">risk.py</text>
+      <text x="1025" y="220" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">score(amount)  rejected(s)</text>
+      <text x="1025" y="233" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">blacklist+100 / hard+100</text>
+      <text x="1025" y="246" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">soft+40 / qty+30 / luxury+20</text>
+      <text x="1025" y="259" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-05: 库存已扣后才判断拒绝</text>
+
+      <!-- =====================================================
+           ROW 3: Shared state (③ label, floating boxes)
+           ===================================================== -->
+      <text x="25" y="293" fill="#fb923c" font-size="9" font-weight="600" font-family="JetBrains Mono,monospace">③ 共享状态层  —  计价管线各模块通过 CTX 传递中间值；config 提供只读配置</text>
+
+      <!-- context.CTX -->
+      <rect x="75" y="300" width="260" height="78" rx="6" fill="#0f172a"/>
+      <rect x="75" y="300" width="260" height="78" rx="6" fill="rgba(251,146,60,0.2)" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="5,3"/>
+      <text x="205" y="319" fill="#fb923c" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">context.CTX  (全局 dict)</text>
+      <text x="205" y="332" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">begin() / get() / put() / snapshot()</text>
+      <text x="205" y="345" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">流转: subtotal→total→after_vip→after_coupon</text>
+      <text x="205" y="358" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">      →tax/shipping→risk  ⟶  snapshot()==breakdown</text>
+      <text x="205" y="371" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ 进程级单例，线程不安全</text>
+
+      <!-- config.py -->
+      <rect x="570" y="300" width="380" height="78" rx="6" fill="#0f172a"/>
+      <rect x="570" y="300" width="380" height="78" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="760" y="319" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">config.py  (全局配置)</text>
+      <text x="760" y="332" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">CATEGORY_RULES · VIP_RATES · TAX · SHIPPING · CURRENCY · COUPONS · RISK · LOYALTY_RATE</text>
+      <text x="760" y="345" fill="#fbbf24" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">FLAGS: enable_risk / enable_loyalty / enable_notify / promo_pack_loaded</text>
+      <text x="760" y="358" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ coupons.py import 时自动调 register_promo_pack() → 写入 COUPONS(SPRING30/PCT30/FREESHIP)</text>
+      <text x="760" y="371" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">set_flag(name,value)  — 所有 dict 均可被外部直接修改（无封装保护）</text>
+
+      <!-- =====================================================
+           ROW 4: 副作用层
+           ===================================================== -->
+
+      <!-- inventory.py -->
+      <rect x="18" y="420" width="205" height="108" rx="6" fill="#0f172a"/>
+      <rect x="18" y="420" width="205" height="108" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="121" y="439" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">inventory.py</text>
+      <text x="121" y="452" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">reserve()  release()</text>
+      <text x="121" y="465" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">stock()  all_stock()</text>
+      <text x="121" y="478" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">reconcile()  reservations()</text>
+      <text x="121" y="491" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-05: reserve先于risk判断</text>
+      <text x="121" y="504" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ DB: inventory, reservations</text>
+      <text x="121" y="517" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ store.audit() 写日志</text>
+
+      <!-- loyalty.py -->
+      <rect x="238" y="420" width="205" height="108" rx="6" fill="#0f172a"/>
+      <rect x="238" y="420" width="205" height="108" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="341" y="439" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">loyalty.py</text>
+      <text x="341" y="452" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">earn(user, items)  burn(user, want)</text>
+      <text x="341" y="465" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">_own_subtotal(items)  ← 独立折扣计算</text>
+      <text x="341" y="478" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-03: burn不受dry_run保护</text>
+      <text x="341" y="491" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-06: book折扣单档(0.95)vs双档(0.8)</text>
+      <text x="341" y="504" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-09: 就地修改 user["loyalty_points"]</text>
+      <text x="341" y="517" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ store.emit("points_earned")</text>
+
+      <!-- notify.py -->
+      <rect x="458" y="420" width="205" height="108" rx="6" fill="#0f172a"/>
+      <rect x="458" y="420" width="205" height="108" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+      <text x="561" y="439" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">notify.py</text>
+      <text x="561" y="452" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">send(user, order)</text>
+      <text x="561" y="465" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">受 FLAGS[enable_notify] 控制</text>
+      <text x="561" y="478" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ store.audit("notify …")</text>
+      <text x="561" y="491" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">→ store.emit("order_confirmed")</text>
+      <text x="561" y="504" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">仅 status=confirmed 且非</text>
+      <text x="561" y="517" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">dry_run 时调用</text>
+
+      <!-- store.py -->
+      <rect x="678" y="420" width="270" height="108" rx="6" fill="#0f172a"/>
+      <rect x="678" y="420" width="270" height="108" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="813" y="439" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">store.py  —  持久化 + 事件 + 审计</text>
+      <text x="813" y="452" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">save()  get()  all_orders()  next_id()</text>
+      <text x="813" y="465" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">emit(kind, payload)  audit(msg)</text>
+      <text x="813" y="478" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">events()  audit_log()</text>
+      <text x="813" y="491" fill="#fb7185" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ B-04: emit("order_rejected") 不受 dry_run 保护</text>
+      <text x="813" y="504" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">事件类型: order_rejected / order_confirmed / points_earned</text>
+      <text x="813" y="517" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">INSERT OR REPLACE INTO orders  |  seq 自增从 1000 起</text>
+
+      <!-- =====================================================
+           ROW 5: 基础设施层
+           ===================================================== -->
+
+      <!-- db.py -->
+      <rect x="110" y="575" width="280" height="98" rx="6" fill="#0f172a"/>
+      <rect x="110" y="575" width="280" height="98" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="250" y="594" fill="white" font-size="10" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,monospace">db.py  —  SQLite 连接管理</text>
+      <text x="250" y="607" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">conn()  configure(path)  reset()</text>
+      <text x="250" y="620" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">_state 进程级连接单例</text>
+      <text x="250" y="633" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">_ensure(): 建表 + SEED_INVENTORY 初始化</text>
+      <text x="250" y="646" fill="#fbbf24" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">configure(path) 供测试切换临时数据库</text>
+      <text x="250" y="659" fill="#fbbf24" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">reset() = DROP + 重建 + 重灌种子</text>
+
+      <!-- order_engine.db -->
+      <rect x="530" y="580" width="480" height="88" rx="6" fill="#0f172a"/>
+      <rect x="530" y="580" width="480" height="88" rx="6" fill="rgba(76,29,149,0.5)" stroke="#a78bfa" stroke-width="2"/>
+      <text x="770" y="600" fill="white" font-size="11" font-weight="700" text-anchor="middle" font-family="JetBrains Mono,monospace">order_engine.db  (SQLite)</text>
+      <text x="770" y="614" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">orders(id,user,region,status,total,points_earned,points_used,currency,items_json,breakdown_json)</text>
+      <text x="770" y="626" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">inventory(sku, stock)  ·  reservations(order_id, sku, qty)</text>
+      <text x="770" y="638" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="JetBrains Mono,monospace">audit(id, msg)  ·  events(id, kind, payload)  ·  seq(name, val)</text>
+      <text x="770" y="650" fill="#64748b" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">INSERT OR REPLACE  |  seq 初始值 1000  |  SEED_INVENTORY 10 个 SKU</text>
+      <text x="770" y="662" fill="#fbbf24" font-size="7" text-anchor="middle" font-family="JetBrains Mono,monospace">⚠ 无事务隔离：reserve+reject 可导致孤立预留 (B-05)，reconcile() 可检测但不自动修复</text>
+
+      <!-- =====================================================
+           LEGEND — below all boundaries (lowest boundary ends ~y=686)
+           ===================================================== -->
+      <text x="28" y="704" fill="#64748b" font-size="9" font-weight="600" font-family="JetBrains Mono,monospace">Legend:</text>
+      <rect x="80" y="694" width="11" height="11" rx="2" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="96" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">Backend/计算</text>
+      <rect x="185" y="694" width="11" height="11" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="201" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">持久化/DB</text>
+      <rect x="280" y="694" width="11" height="11" rx="2" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="296" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">配置</text>
+      <rect x="345" y="694" width="11" height="11" rx="2" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
+      <text x="361" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">风控/安全</text>
+      <rect x="440" y="694" width="11" height="11" rx="2" fill="rgba(251,146,60,0.2)" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="3,2"/>
+      <text x="456" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">全局共享状态</text>
+      <line x1="558" y1="699" x2="575" y2="699" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-amber)"/>
+      <text x="580" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">读取配置/CTX</text>
+      <line x1="672" y1="699" x2="689" y2="699" stroke="#64748b" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#arr)"/>
+      <text x="694" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">副作用调用</text>
+      <line x1="784" y1="699" x2="801" y2="699" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#arr-rose)"/>
+      <text x="806" y="704" fill="#fb7185" font-size="8" font-family="JetBrains Mono,monospace">⚠ 可疑行为 B-01~B-09</text>
+      <line x1="968" y1="699" x2="985" y2="699" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr-violet)"/>
+      <text x="990" y="704" fill="#94a3b8" font-size="8" font-family="JetBrains Mono,monospace">写入DB</text>
+    </svg>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-dot rose"></div>
+        <h3>9 处可疑行为（重构前必锁）</h3>
+      </div>
+      <ul>
+        <li>• B-01 engine.REGION 全局变量，线程不安全</li>
+        <li>• B-02 context.CTX 全局 dict，线程不安全</li>
+        <li>• B-03 loyalty.burn() 不受 dry_run 保护</li>
+        <li>• B-04 emit(order_rejected) 不受 dry_run 保护</li>
+        <li>• B-05 库存预留先于风控拒绝 → 库存泄漏</li>
+        <li>• B-06 loyalty._own_subtotal book 单档 vs 双档</li>
+        <li>• B-07 pricing ↔ engine 循环 import</li>
+        <li>• B-08 fixed≥ vs percent> 阈值不对称</li>
+        <li>• B-09 user dict 被 loyalty 就地修改</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-dot orange"></div>
+        <h3>隐式状态（State Map）</h3>
+      </div>
+      <ul>
+        <li>• DB 6张表：orders/inventory/reservations/audit/events/seq</li>
+        <li>• context.CTX — 结算链路共享，进程级单例</li>
+        <li>• engine.REGION — 每次 checkout 覆盖写</li>
+        <li>• config.FLAGS — 运行时可变特性开关</li>
+        <li>• config.COUPONS — coupons.py import时自动扩充</li>
+        <li>• user dict — loyalty.earn/burn 就地修改积分字段</li>
+        <li>• db._state — 单例 SQLite 连接</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-dot emerald"></div>
+        <h3>第一批特征测试 T-01~T-12</h3>
+      </div>
+      <ul>
+        <li>• T-01 各品类 qty 折扣边界值</li>
+        <li>• T-02 VIP level 0~5 各档 + &gt;5 fallback</li>
+        <li>• T-03 优惠券 fixed≥ vs percent> 不对称锁住</li>
+        <li>• T-04 FREESHIP 券免运效果</li>
+        <li>• T-05 运费免除基于 subtotal（非 total）</li>
+        <li>• T-06 风控拒绝 + reconcile 检测库存泄漏</li>
+        <li>• T-07 库存不足 → out_of_stock</li>
+        <li>• T-08 dry_run 不写DB（但emit仍写，锁住现状）</li>
+        <li>• T-09 loyalty.earn 就地修改 user dict</li>
+        <li>• T-10 book qty≥5 积分基础偏高锁住</li>
+        <li>• T-11 EU region round(p,2) 特殊路径</li>
+        <li>• T-12 连续下单序列号递增</li>
+      </ul>
+    </div>
+  </div>
+
+  <p class="footer">order_engine v2.4.1 &bull; advanced_modular_coupling &bull; 架构梳理 2026-06-10 &bull; spec/analysis.md 有详细文字说明</p>
+</div>
+
+<script>
+  async function copyAsImage(btn) {
+    const orig = btn.textContent;
+    try {
+      const el = document.getElementById('report-container');
+      const r = el.getBoundingClientRect();
+      const pad = 32;
+      const canvas = await html2canvas(document.body, {
+        backgroundColor: '#020617', scale: 2, useCORS: true,
+        ignoreElements: (e) => e.classList && e.classList.contains('toolbar'),
+        x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad,
+        width: r.width + pad * 2, height: r.height + pad * 2
+      });
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      btn.textContent = '✓ Copied!';
+    } catch (e) { btn.textContent = '✗ Failed'; }
+    setTimeout(() => btn.textContent = orig, 2000);
+  }
+
+  async function downloadPNG(btn) {
+    const orig = btn.textContent;
+    btn.textContent = '⏳ ...';
+    try {
+      const el = document.getElementById('report-container');
+      const r = el.getBoundingClientRect();
+      const pad = 32;
+      const canvas = await html2canvas(document.body, {
+        backgroundColor: '#020617', scale: 2, useCORS: true,
+        ignoreElements: (e) => e.classList && e.classList.contains('toolbar'),
+        x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad,
+        width: r.width + pad * 2, height: r.height + pad * 2
+      });
+      const link = document.createElement('a');
+      link.download = 'order_engine_architecture.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      btn.textContent = '✓ Done!';
+    } catch (e) { btn.textContent = '✗ Failed'; }
+    setTimeout(() => btn.textContent = orig, 2000);
+  }
+
+  async function downloadPDF(btn) {
+    const orig = btn.textContent;
+    btn.textContent = '⏳ ...';
+    try {
+      const el = document.getElementById('report-container');
+      const r = el.getBoundingClientRect();
+      const pad = 32;
+      const canvas = await html2canvas(document.body, {
+        backgroundColor: '#020617', scale: 2, useCORS: true,
+        ignoreElements: (e) => e.classList && e.classList.contains('toolbar'),
+        x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad,
+        width: r.width + pad * 2, height: r.height + pad * 2
+      });
+      const imgData = canvas.toDataURL('image/png');
+      const { jsPDF } = window.jspdf;
+      const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+      const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
+      pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+      pdf.save('order_engine_architecture.pdf');
+      btn.textContent = '✓ Done!';
+    } catch (e) { btn.textContent = '✗ Failed'; }
+    setTimeout(() => btn.textContent = orig, 2000);
+  }
+</script>
+</body>
+</html>

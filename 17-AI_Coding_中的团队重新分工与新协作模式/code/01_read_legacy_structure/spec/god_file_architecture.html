@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>God File Order System Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1300px; margin: 0 auto; }
+    .header { margin-bottom: 1.5rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.4rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #22d3ee; border-radius: 50%; animation: pulse 2s infinite; flex-shrink: 0; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    h1 { font-size: 1.4rem; font-weight: 700; }
+    .subtitle { color: #94a3b8; font-size: 0.8rem; margin-left: 1.6rem; }
+    .diagram-container { background: rgba(15,23,42,0.5); border-radius: 1rem; border: 1px solid #1e293b; padding: 1rem; overflow-x: auto; }
+    svg { width: 100%; min-width: 1180px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .card { background: rgba(15,23,42,0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.1rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.cyan{background:#22d3ee}.card-dot.emerald{background:#34d399}.card-dot.violet{background:#a78bfa}.card-dot.rose{background:#fb7185}.card-dot.amber{background:#fbbf24}
+    .card h3 { font-size: 0.82rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.72rem; }
+    .card li { margin-bottom: 0.3rem; }
+    .footer { text-align: center; margin-top: 1.2rem; color: #475569; font-size: 0.72rem; }
+    .toolbar { display: flex; gap: 0.5rem; margin-left: auto; align-items: center; }
+    .toolbar-toggle { background: transparent; border: none; color: #475569; cursor: pointer; font-size: 1.25rem; padding: 0.25rem 0.5rem; }
+    .toolbar-actions { display: none; gap: 0.5rem; }
+    .toolbar.expanded .toolbar-actions { display: flex; }
+    .toolbar-actions button { background: rgba(30,41,59,0.8); border: 1px solid #334155; color: #94a3b8; padding: 0.35rem 0.7rem; border-radius: 0.35rem; font-family: inherit; font-size: 0.72rem; cursor: pointer; }
+    @media print { .toolbar { display: none !important; } }
+  </style>
+</head>
+<body>
+<div class="container" id="report-container">
+  <div class="header">
+    <div class="header-row">
+      <div class="pulse-dot"></div>
+      <h1>God File Order System · order_system.py</h1>
+      <div class="toolbar" id="toolbar">
+        <div class="toolbar-actions">
+          <button onclick="copyAsImage(this)">📋 Copy</button>
+          <button onclick="downloadPNG(this)">🖼️ PNG</button>
+          <button onclick="downloadPDF(this)">📄 PDF</button>
+        </div>
+        <button class="toolbar-toggle" onclick="document.getElementById('toolbar').classList.toggle('expanded')">⋯</button>
+      </div>
+    </div>
+    <p class="subtitle">3197 行单文件 · v3.7.2-legacy · 7 套结算路径 · ⚠ 标红 = 重构前必须先锁住的可疑行为</p>
+  </div>
+
+  <div class="diagram-container">
+    <svg viewBox="0 0 1200 780" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+        </pattern>
+        <marker id="arr" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 9 3, 0 6" fill="#64748b"/></marker>
+        <marker id="arr-rose" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 9 3, 0 6" fill="#fb7185"/></marker>
+        <marker id="arr-amber" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 9 3, 0 6" fill="#fbbf24"/></marker>
+        <marker id="arr-violet" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 9 3, 0 6" fill="#a78bfa"/></marker>
+      </defs>
+      <rect width="1200" height="780" fill="#020617"/>
+      <rect width="1200" height="780" fill="url(#grid)"/>
+
+      <!-- Arrows -->
+      <line x1="110" y1="72" x2="168" y2="72" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="110" y1="88" x2="168" y2="115" stroke="#64748b" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+      <line x1="480" y1="130" x2="480" y2="168" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="480" y1="268" x2="480" y2="300" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="480" y1="400" x2="480" y2="430" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="480" y1="530" x2="480" y2="560" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr-violet)"/>
+      <line x1="330" y1="200" x2="200" y2="200" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="630" y1="200" x2="760" y2="200" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr-amber)"/>
+      <line x1="168" y1="115" x2="168" y2="168" stroke="#fb7185" stroke-width="1" stroke-dasharray="4,2" marker-end="url(#arr-rose)"/>
+      <line x1="790" y1="130" x2="900" y2="168" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr)"/>
+      <line x1="790" y1="130" x2="900" y2="248" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr)"/>
+      <line x1="790" y1="130" x2="900" y2="328" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arr)"/>
+      <line x1="330" y1="620" x2="480" y2="590" stroke="#a78bfa" stroke-width="1" marker-end="url(#arr-violet)"/>
+      <line x1="630" y1="620" x2="520" y2="590" stroke="#a78bfa" stroke-width="1" marker-end="url(#arr-violet)"/>
+
+      <!-- Boundaries -->
+      <rect x="10" y="20" width="1180" height="130" rx="10" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="8,4" opacity="0.5"/>
+      <text x="25" y="36" fill="#22d3ee" font-size="9" font-weight="600">① Public API — dispatch_checkout / OrderSystem.checkout / CheckoutFacade / calc_v0~v2</text>
+      <rect x="10" y="160" width="1180" height="280" rx="10" fill="none" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4" opacity="0.45"/>
+      <text x="25" y="176" fill="#34d399" font-size="9" font-weight="600">② OrderSystem.checkout() 主链路 — 12 步编排（God Class 3197 行文件内）</text>
+      <rect x="10" y="450" width="1180" height="130" rx="10" fill="none" stroke="#fbbf24" stroke-width="1" stroke-dasharray="6,4" opacity="0.45"/>
+      <text x="25" y="466" fill="#fbbf24" font-size="9" font-weight="600">③ 7 套并存结算实现 — SettlementReconciler 实测 spread=43.38</text>
+      <rect x="10" y="590" width="1180" height="130" rx="10" fill="none" stroke="#a78bfa" stroke-width="1" stroke-dasharray="6,4" opacity="0.45"/>
+      <text x="25" y="606" fill="#a78bfa" font-size="9" font-weight="600">④ 全局状态 + SQLite (order_system.db · 8 表)</text>
+
+      <!-- Caller -->
+      <rect x="18" y="48" width="90" height="55" rx="6" fill="#0f172a"/>
+      <rect x="18" y="48" width="90" height="55" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+      <text x="63" y="68" fill="white" font-size="10" font-weight="600" text-anchor="middle">Caller</text>
+      <text x="63" y="82" fill="#94a3b8" font-size="8" text-anchor="middle">Batch / Web</text>
+      <text x="63" y="94" fill="#64748b" font-size="7" text-anchor="middle">Facade</text>
+
+      <!-- dispatch_checkout -->
+      <rect x="168" y="40" width="200" height="72" rx="6" fill="#0f172a"/>
+      <rect x="168" y="40" width="200" height="72" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="2"/>
+      <text x="268" y="58" fill="white" font-size="10" font-weight="700" text-anchor="middle">dispatch_checkout()</text>
+      <text x="268" y="72" fill="#22d3ee" font-size="8" text-anchor="middle">FEATURE_FLAGS[use_legacy_v1]</text>
+      <text x="268" y="84" fill="#94a3b8" font-size="7" text-anchor="middle">True → calc_v1  |  False → OrderSystem</text>
+      <text x="268" y="96" fill="#64748b" font-size="7" text-anchor="middle">__all__ 41 符号，很多绕过直接 import</text>
+
+      <!-- OrderSystem -->
+      <rect x="168" y="168" width="624" height="262" rx="6" fill="#0f172a"/>
+      <rect x="168" y="168" width="624" height="262" rx="6" fill="rgba(6,78,59,0.35)" stroke="#34d399" stroke-width="2"/>
+      <text x="480" y="188" fill="white" font-size="12" font-weight="700" text-anchor="middle">OrderSystem  (God Class)</text>
+      <text x="480" y="204" fill="#34d399" font-size="8" text-anchor="middle">checkout(items, user, coupon, use_points, dry_run) → dict{id, total, status, breakdown, ...}</text>
+
+      <!-- Pipeline steps -->
+      <rect x="185" y="215" width="88" height="42" rx="4" fill="rgba(6,78,59,0.5)" stroke="#34d399" stroke-width="1"/>
+      <text x="229" y="232" fill="white" font-size="8" text-anchor="middle">1.品类折</text>
+      <text x="229" y="244" fill="#fb7185" font-size="6" text-anchor="middle">G-01 EU双折</text>
+      <rect x="280" y="215" width="72" height="42" rx="4" fill="rgba(6,78,59,0.5)" stroke="#34d399" stroke-width="1"/>
+      <text x="316" y="238" fill="white" font-size="8" text-anchor="middle">2.VIP</text>
+      <rect x="359" y="215" width="72" height="42" rx="4" fill="rgba(6,78,59,0.5)" stroke="#34d399" stroke-width="1"/>
+      <text x="395" y="238" fill="white" font-size="8" text-anchor="middle">3.券</text>
+      <rect x="438" y="215" width="60" height="42" rx="4" fill="rgba(6,78,59,0.5)" stroke="#34d399" stroke-width="1"/>
+      <text x="468" y="232" fill="white" font-size="8" text-anchor="middle">4.税</text>
+      <text x="468" y="244" fill="#fb7185" font-size="6" text-anchor="middle">G-06</text>
+      <rect x="505" y="215" width="72" height="42" rx="4" fill="rgba(6,78,59,0.5)" stroke="#34d399" stroke-width="1"/>
+      <text x="541" y="232" fill="white" font-size="8" text-anchor="middle">5.运费</text>
+      <text x="541" y="244" fill="#fb7185" font-size="6" text-anchor="middle">G-02</text>
+      <rect x="584" y="215" width="72" height="42" rx="4" fill="rgba(6,78,59,0.5)" stroke="#34d399" stroke-width="1"/>
+      <text x="620" y="232" fill="white" font-size="8" text-anchor="middle">6.积分</text>
+      <text x="620" y="244" fill="#fb7185" font-size="6" text-anchor="middle">G-03</text>
+      <rect x="663" y="215" width="60" height="42" rx="4" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1"/>
+      <text x="693" y="238" fill="white" font-size="8" text-anchor="middle">7.风控</text>
+      <rect x="730" y="215" width="52" height="42" rx="4" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1"/>
+      <text x="756" y="232" fill="white" font-size="7" text-anchor="middle">8.库存</text>
+      <text x="756" y="244" fill="#fb7185" font-size="6" text-anchor="middle">G-05</text>
+
+      <!-- Side effects row -->
+      <rect x="185" y="275" width="120" height="55" rx="4" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1"/>
+      <text x="245" y="292" fill="white" font-size="8" text-anchor="middle">reserve()</text>
+      <text x="245" y="304" fill="#94a3b8" font-size="7" text-anchor="middle">_INVENTORY 扣减</text>
+      <text x="245" y="316" fill="#fb7185" font-size="6" text-anchor="middle">先于风控 · 拒单不释放</text>
+      <rect x="320" y="275" width="120" height="55" rx="4" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1"/>
+      <text x="380" y="298" fill="white" font-size="8" text-anchor="middle">save_order()</text>
+      <text x="380" y="312" fill="#94a3b8" font-size="7" text-anchor="middle">_ORDERS JSON blob</text>
+      <rect x="455" y="275" width="120" height="55" rx="4" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1"/>
+      <text x="515" y="292" fill="white" font-size="8" text-anchor="middle">notify()</text>
+      <text x="515" y="304" fill="#94a3b8" font-size="7" text-anchor="middle">audit + emit</text>
+      <text x="515" y="316" fill="#64748b" font-size="6" text-anchor="middle">≠ NotificationDispatcher</text>
+      <rect x="590" y="275" width="120" height="55" rx="4" fill="rgba(251,146,60,0.3)" stroke="#fb923c" stroke-width="1"/>
+      <text x="650" y="292" fill="white" font-size="8" text-anchor="middle">_emit()</text>
+      <text x="650" y="304" fill="#fb7185" font-size="7" text-anchor="middle">G-04 dry_run</text>
+      <text x="650" y="316" fill="#fb7185" font-size="6" text-anchor="middle">rejected 仍写入</text>
+
+      <!-- Helper methods -->
+      <rect x="185" y="345" width="590" height="70" rx="4" fill="rgba(15,23,42,0.8)" stroke="#475569" stroke-width="1"/>
+      <text x="480" y="362" fill="#94a3b8" font-size="8" text-anchor="middle">同类方法散落：price_item() · vip_discount() · estimate_shipping() · risk_score() · earn/burn_points()</text>
+      <text x="480" y="376" fill="#64748b" font-size="7" text-anchor="middle">checkout 内联重复品类折扣（与 price_item 不完全一致）· quote() 用税前 sub 判免运</text>
+      <text x="480" y="390" fill="#64748b" font-size="7" text-anchor="middle">RefundEngine._reprice_line() 缺 EU 双折 · RegionalSettlement 7 区域各自内联</text>
+      <text x="480" y="404" fill="#64748b" font-size="7" text-anchor="middle">TaxCalculator / ShippingCalculator / PromoEngine — checkout 主链路未使用</text>
+
+      <!-- Satellite classes -->
+      <rect x="810" y="168" width="180" height="55" rx="6" fill="#0f172a"/>
+      <rect x="810" y="168" width="180" height="55" rx="6" fill="rgba(6,78,59,0.3)" stroke="#34d399" stroke-width="1"/>
+      <text x="900" y="186" fill="white" font-size="9" font-weight="600" text-anchor="middle">TaxCalculator</text>
+      <text x="900" y="200" fill="#fbbf24" font-size="7" text-anchor="middle">细口径 · 免税品类</text>
+      <text x="900" y="212" fill="#64748b" font-size="7" text-anchor="middle">checkout 未读 TAX_EXEMPT</text>
+      <rect x="810" y="232" width="180" height="55" rx="6" fill="#0f172a"/>
+      <rect x="810" y="232" width="180" height="55" rx="6" fill="rgba(6,78,59,0.3)" stroke="#34d399" stroke-width="1"/>
+      <text x="900" y="250" fill="white" font-size="9" font-weight="600" text-anchor="middle">ShippingCalculator</text>
+      <text x="900" y="264" fill="#fbbf24" font-size="7" text-anchor="middle">SHIPPING_ZONES 分区</text>
+      <text x="900" y="276" fill="#64748b" font-size="7" text-anchor="middle">≠ SHIPPING_TABLE</text>
+      <rect x="810" y="296" width="180" height="55" rx="6" fill="#0f172a"/>
+      <rect x="810" y="296" width="180" height="55" rx="6" fill="rgba(136,19,55,0.3)" stroke="#fb7185" stroke-width="1"/>
+      <text x="900" y="314" fill="white" font-size="9" font-weight="600" text-anchor="middle">ExtRiskEngine</text>
+      <text x="900" y="328" fill="#fb7185" font-size="7" text-anchor="middle">+2 规则 vs risk_score</text>
+      <text x="900" y="340" fill="#64748b" font-size="7" text-anchor="middle">DisputeCenter 用它</text>
+      <rect x="810" y="360" width="180" height="55" rx="6" fill="#0f172a"/>
+      <rect x="810" y="360" width="180" height="55" rx="6" fill="rgba(8,51,68,0.3)" stroke="#22d3ee" stroke-width="1"/>
+      <text x="900" y="378" fill="white" font-size="9" font-weight="600" text-anchor="middle">CheckoutFacade</text>
+      <text x="900" y="392" fill="#94a3b8" font-size="7" text-anchor="middle">place_order 全链路</text>
+      <text x="900" y="404" fill="#64748b" font-size="7" text-anchor="middle">通知走 Dispatcher</text>
+
+      <!-- 7 paths -->
+      <rect x="25" y="478" width="155" height="88" rx="6" fill="#0f172a"/>
+      <rect x="25" y="478" width="155" height="88" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="103" y="496" fill="white" font-size="9" font-weight="600" text-anchor="middle">checkout</text>
+      <text x="103" y="510" fill="#34d399" font-size="8" text-anchor="middle">=102.6</text>
+      <text x="103" y="524" fill="#64748b" font-size="7" text-anchor="middle">主链路 · 粗税 · 税后免运</text>
+      <text x="103" y="556" fill="#64748b" font-size="7" text-anchor="middle">5档VIP · 5种券</text>
+      <rect x="195" y="478" width="130" height="88" rx="6" fill="#0f172a"/>
+      <rect x="195" y="478" width="130" height="88" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1"/>
+      <text x="260" y="496" fill="white" font-size="9" text-anchor="middle">calc_v0/v1/v2</text>
+      <text x="260" y="510" fill="#94a3b8" font-size="8" text-anchor="middle">v0=135.38</text>
+      <text x="260" y="524" fill="#64748b" font-size="7" text-anchor="middle">无运费/库存/风控</text>
+      <text x="260" y="538" fill="#fb7185" font-size="7" text-anchor="middle">v1 percent≥</text>
+      <rect x="340" y="478" width="130" height="88" rx="6" fill="#0f172a"/>
+      <rect x="340" y="478" width="130" height="88" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1"/>
+      <text x="405" y="496" fill="white" font-size="9" text-anchor="middle">RegionalSettlement</text>
+      <text x="405" y="510" fill="#94a3b8" font-size="8" text-anchor="middle">=114.0</text>
+      <text x="405" y="524" fill="#64748b" font-size="7" text-anchor="middle">7区域 · partial免税</text>
+      <rect x="485" y="478" width="130" height="88" rx="6" fill="#0f172a"/>
+      <rect x="485" y="478" width="130" height="88" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1"/>
+      <text x="550" y="496" fill="white" font-size="9" text-anchor="middle">v3_experimental</text>
+      <text x="550" y="510" fill="#94a3b8" font-size="8" text-anchor="middle">=92.0</text>
+      <text x="550" y="524" fill="#64748b" font-size="7" text-anchor="middle">TaxCalc+ShipCalc</text>
+      <text x="550" y="538" fill="#64748b" font-size="7" text-anchor="middle">+ PromoEngine</text>
+      <rect x="630" y="478" width="130" height="88" rx="6" fill="#0f172a"/>
+      <rect x="630" y="478" width="130" height="88" rx="6" fill="rgba(30,41,59,0.5)" stroke="#94a3b8" stroke-width="1"/>
+      <text x="695" y="496" fill="white" font-size="9" text-anchor="middle">PriceQuoteBuilder</text>
+      <text x="695" y="510" fill="#94a3b8" font-size="8" text-anchor="middle">=92.0</text>
+      <text x="695" y="524" fill="#64748b" font-size="7" text-anchor="middle">前端报价 · 口径≠checkout</text>
+      <rect x="775" y="478" width="200" height="88" rx="6" fill="#0f172a"/>
+      <rect x="775" y="478" width="200" height="88" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="875" y="496" fill="white" font-size="9" font-weight="600" text-anchor="middle">SettlementReconciler.run()</text>
+      <text x="875" y="512" fill="#fbbf24" font-size="8" text-anchor="middle">all_agree=False · spread=43.38</text>
+      <text x="875" y="526" fill="#64748b" font-size="7" text-anchor="middle">{92.0, 102.6, 114.0, 135.38}</text>
+      <text x="875" y="540" fill="#64748b" font-size="7" text-anchor="middle">book×5 + VIP2 + PCT10 + cn</text>
+      <text x="875" y="554" fill="#64748b" font-size="7" text-anchor="middle">对账揭示口径分裂</text>
+
+      <!-- Global state -->
+      <rect x="25" y="618" width="280" height="88" rx="6" fill="#0f172a"/>
+      <rect x="25" y="618" width="280" height="88" rx="6" fill="rgba(251,146,60,0.2)" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="5,3"/>
+      <text x="165" y="636" fill="#fb923c" font-size="10" font-weight="600" text-anchor="middle">进程级全局 dict</text>
+      <text x="165" y="650" fill="#94a3b8" font-size="8" text-anchor="middle">FEATURE_FLAGS · TAX_TABLE · COUPON_CATALOG</text>
+      <text x="165" y="662" fill="#fb7185" font-size="7" text-anchor="middle">G-07 set_tax_rate 半生效 · G-09 _CACHE 死代码</text>
+      <text x="165" y="674" fill="#fb7185" font-size="7" text-anchor="middle">G-10 _SESSION 写了未读 · 非线程安全</text>
+      <text x="165" y="696" fill="#64748b" font-size="7" text-anchor="middle">OrderSystem.__init__ 快照 self.tax</text>
+
+      <!-- DB -->
+      <rect x="330" y="618" width="480" height="88" rx="6" fill="#0f172a"/>
+      <rect x="330" y="618" width="480" height="88" rx="6" fill="rgba(76,29,149,0.5)" stroke="#a78bfa" stroke-width="2"/>
+      <text x="570" y="638" fill="white" font-size="11" font-weight="700" text-anchor="middle">order_system.db (SQLite · 8 表)</text>
+      <text x="570" y="652" fill="#94a3b8" font-size="8" text-anchor="middle">orders · inventory · reservations · audit · events · gift_cards · payments · seq</text>
+      <text x="570" y="666" fill="#64748b" font-size="7" text-anchor="middle">_InventoryTable / _OrderTable 等 wrapper · configure_db(path) 测试隔离</text>
+      <text x="570" y="680" fill="#64748b" font-size="7" text-anchor="middle">ReportBuilder: gmv(store) ≠ gmv_from_events(events)</text>
+      <text x="570" y="694" fill="#fbbf24" font-size="7" text-anchor="middle">InventoryAdmin.reconcile() 检测 orphan_reservations 但不自动 release</text>
+
+      <!-- OrderStateMachine dead -->
+      <rect x="830" y="618" width="160" height="88" rx="6" fill="#0f172a"/>
+      <rect x="830" y="618" width="160" height="88" rx="6" fill="rgba(136,19,55,0.2)" stroke="#fb7185" stroke-width="1" stroke-dasharray="4,3"/>
+      <text x="910" y="636" fill="#fb7185" font-size="9" font-weight="600" text-anchor="middle">OrderStateMachine</text>
+      <text x="910" y="652" fill="#64748b" font-size="7" text-anchor="middle">G-13 摆设</text>
+      <text x="910" y="666" fill="#64748b" font-size="7" text-anchor="middle">checkout 直接赋字符串</text>
+      <text x="910" y="680" fill="#64748b" font-size="7" text-anchor="middle">DisputeCenter 绕过</text>
+
+      <!-- Legend -->
+      <text x="28" y="738" fill="#64748b" font-size="9" font-weight="600">Legend:</text>
+      <rect x="80" y="728" width="11" height="11" rx="2" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="96" y="738" fill="#94a3b8" font-size="8">Backend/计算</text>
+      <rect x="185" y="728" width="11" height="11" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="201" y="738" fill="#94a3b8" font-size="8">Database</text>
+      <rect x="280" y="728" width="11" height="11" rx="2" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
+      <text x="296" y="738" fill="#fb7185" font-size="8">⚠ G-01~G-15 可疑行为</text>
+      <line x1="420" y1="733" x2="437" y2="733" stroke="#fbbf24" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-amber)"/>
+      <text x="442" y="738" fill="#94a3b8" font-size="8">读取全局配置</text>
+      <line x1="540" y1="733" x2="557" y2="733" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr-violet)"/>
+      <text x="562" y="738" fill="#94a3b8" font-size="8">持久化</text>
+    </svg>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="card-header"><div class="card-dot rose"></div><h3>15 处可疑行为（G-01~G-15）</h3></div>
+      <ul>
+        <li>• G-01 EU electronics 双折 0.9025</li>
+        <li>• G-02 免运：quote 税前 vs checkout 税后</li>
+        <li>• G-03 积分基数 eu/uk 税前，其他税后</li>
+        <li>• G-04/G-05 dry_run emit + 库存泄漏</li>
+        <li>• G-06 TAX_EXEMPT 主链路未用</li>
+        <li>• G-07~G-15 见 01_god_file_analysis.md §5</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-dot amber"></div><h3>Public API 下游绑定面</h3></div>
+      <ul>
+        <li>• dispatch_checkout — 统一入口，feature flag 分流</li>
+        <li>• checkout 返回 dict 字段：id/total/status/breakdown/...</li>
+        <li>• 41 个 __all__ 符号，大量绕过直接 import</li>
+        <li>• reset_state() / configure_db() — 测试入口</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-dot emerald"></div><h3>第一批特征测试</h3></div>
+      <ul>
+        <li>• GF-T01 happy path total=146.77</li>
+        <li>• GF-T02 EU elec line=180.5</li>
+        <li>• GF-T05 库存泄漏 reconcile leak=True</li>
+        <li>• GF-T09 spread=43.38 七套不一致</li>
+        <li>• 详见 03_characterization_tests.md</li>
+      </ul>
+    </div>
+  </div>
+  <p class="footer">god_file_order_system · order_system.py v3.7.2-legacy · 架构梳理 2026-06-10</p>
+</div>
+<script>
+  async function copyAsImage(btn){const o=btn.textContent;try{const el=document.getElementById('report-container');const r=el.getBoundingClientRect();const pad=32;const c=await html2canvas(document.body,{backgroundColor:'#020617',scale:2,useCORS:true,ignoreElements:e=>e.classList&&e.classList.contains('toolbar'),x:r.left+window.scrollX-pad,y:r.top+window.scrollY-pad,width:r.width+pad*2,height:r.height+pad*2});const b=await new Promise(r=>c.toBlob(r,'image/png'));await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);btn.textContent='✓ Copied!';}catch(e){btn.textContent='✗ Failed';}setTimeout(()=>btn.textContent=o,2000);}
+  async function downloadPNG(btn){const o=btn.textContent;btn.textContent='⏳ ...';try{const el=document.getElementById('report-container');const r=el.getBoundingClientRect();const pad=32;const c=await html2canvas(document.body,{backgroundColor:'#020617',scale:2,useCORS:true,ignoreElements:e=>e.classList&&e.classList.contains('toolbar'),x:r.left+window.scrollX-pad,y:r.top+window.scrollY-pad,width:r.width+pad*2,height:r.height+pad*2});const l=document.createElement('a');l.download='god_file_architecture.png';l.href=c.toDataURL('image/png');l.click();btn.textContent='✓ Done!';}catch(e){btn.textContent='✗ Failed';}setTimeout(()=>btn.textContent=o,2000);}
+  async function downloadPDF(btn){const o=btn.textContent;btn.textContent='⏳ ...';try{const el=document.getElementById('report-container');const r=el.getBoundingClientRect();const pad=32;const c=await html2canvas(document.body,{backgroundColor:'#020617',scale:2,useCORS:true,ignoreElements:e=>e.classList&&e.classList.contains('toolbar'),x:r.left+window.scrollX-pad,y:r.top+window.scrollY-pad,width:r.width+pad*2,height:r.height+pad*2});const{jsPDF}=window.jspdf;const pdf=new jsPDF({orientation:c.width>c.height?'landscape':'portrait',unit:'px',format:[c.width,c.height],hotfixes:['px_scaling']});pdf.addImage(c.toDataURL('image/png'),'PNG',0,0,c.width,c.height);pdf.save('god_file_architecture.pdf');btn.textContent='✓ Done!';}catch(e){btn.textContent='✗ Failed';}setTimeout(()=>btn.textContent=o,2000);}
+</script>
+</body>
+</html>
